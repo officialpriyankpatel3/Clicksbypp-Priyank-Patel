@@ -467,7 +467,9 @@ renderShootDayPricing();updateRangeHint();render();setTimeout(showUpcomingAlert,
   function mergeRecords(remote, local, deleted) {
   const removed = new Set((deleted || []).map(String));
   const map = new Map();
-  [...(remote || []), ...(local || [])].forEach(item => {
+  // Keep local-only records, but for matching IDs trust the cloud copy.
+  // This prevents stale browser data from overwriting a newer edit made on another device.
+  [...(local || []), ...(remote || [])].forEach(item => {
     if (!removed.has(String(item.id))) {
       map.set(String(item.id), item);
     }
