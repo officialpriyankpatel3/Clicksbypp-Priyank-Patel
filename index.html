@@ -279,7 +279,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
   </select>
 </div>
 <div id="historyCount" class="muted" style="font-size:12px;margin:0 0 12px"></div>
-<div id="allBookings"></div><div class="card"><h3 style="font-size:14px;margin-top:0">Backup & restore</h3><p class="muted">Your records are stored on this device and synced to your private cloud account when connected.</p><div class="row"><button class="btn" onclick="exportData()">Export JSON</button><label class="btn" for="importFile">Restore backup</label><input id="importFile" type="file" accept=".json,application/json" style="display:none" onchange="importData(event)"></div></div></section>
+<div id="allBookings"></div><div class="card"><h3 style="font-size:14px;margin-top:0">Backup & restore</h3><p class="muted" id="backupCloudAnchor">Your records are stored on this device and synced to your private cloud account when connected.</p><div class="row"><button class="btn" onclick="exportData()">Export JSON</button><label class="btn" for="importFile">Restore backup</label><input id="importFile" type="file" accept=".json,application/json" style="display:none" onchange="importData(event)"></div></div></section>
 <div class="foot">CLICKS BY PP · PRIVATE WORKSPACE · MADE FOR THE MOMENT</div>
 </div>
 <div class="alert-backdrop" id="dateAlert" role="dialog" aria-modal="true" aria-labelledby="dateAlertTitle"><div class="date-alert"><div class="alert-icon">✦</div><div class="alert-date" id="dateAlertLabel">UPCOMING SHOOT</div><h3 id="dateAlertTitle">Your next shoot is coming up</h3><p id="dateAlertBody"></p><div class="row" style="justify-content:center"><button class="btn primary" onclick="dismissDateAlert(true)">View booking</button><button class="btn" onclick="dismissDateAlert(false)">Later</button></div></div></div>
@@ -439,9 +439,7 @@ renderShootDayPricing();updateRangeHint();render();setTimeout(showUpcomingAlert,
   const KEY_PUBLIC = 'sb_publishable_Ljf70zlTbDPrQUyMldoWUA_UN8HuO-m';
   const client = window.supabase.createClient(URL, KEY_PUBLIC);
 
-  const note = [...document.querySelectorAll('p')].find(p =>
-    p.textContent.includes('Cloud sync is not enabled yet.')
-  );
+  const note = document.getElementById('backupCloudAnchor');
   if (!note) return;
 
   const panel = document.createElement('div');
