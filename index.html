@@ -463,30 +463,56 @@ renderShootDayPricing();updateRangeHint();render();setTimeout(showUpcomingAlert,
   const status = msg => el('cloudStatus').textContent = msg;
   let user = null;
   let syncing = false;
+  let syncQueued = false;
 
   function mergeRecords(remote, local, deleted) {
-  const removed = new Set((deleted || []).map(String));
-  const map = new Map();
-  // Keep local-only records, but for matching IDs trust the cloud copy.
-  // This prevents stale browser data from overwriting a newer edit made on another device.
-  [...(local || []), ...(remote || [])].forEach(item => {
-    if (!removed.has(String(item.id))) {
-      map.set(String(item.id), item);
-    }
-  });
-  return [...map.values()];
-}
+    const removed = new Set((deleted || []).map(String));
+    const map = new Map();
+    // Preserve records that exist only on this device; cloud wins for matching IDs.
+    [...(local || []), ...(remote || [])].forEach(item => {
+      if (!removed.has(String(item.id))) map.set(String(item.id), item);
+    });
+    return [...map.values()];
+  }
+
+  async function loadCloud() {
+    if (!user) return;
+    status('Checking cloud for latest records...');
+    const { data: row, error } = await client
+      .from('studio_data')
+      .select('app_data')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (error) throw error;
+
+    const remote = row?.app_data || {};
+    data.deletedBookings = [...new Set([...(remote.deletedBookings || []), ...(data.deletedBookings || [])].map(String))];
+    data.deletedTravel = [...new Set([...(remote.deletedTravel || []), ...(data.deletedTravel || [])].map(String))];
+    data.bookings = mergeRecords(remote.bookings, data.bookings, data.deletedBookings);
+    data.travel = mergeRecords(remote.travel, data.travel, data.deletedTravel);
+    localStorage.setItem(KEY, JSON.stringify(data));
+    render();
+    renderHistory();
+  }
+
   async function syncCloud() {
-    if (!user || syncing) return;
+    if (!user) return;
+    if (syncing) { syncQueued = true; return; }
     syncing = true;
     try {
-      const { error } = await client.from('studio_data').upsert({
-        user_id: user.id,
-        app_data: data,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id' });
-      if (error) throw error;
-      status('✓ Cloud sync successful. Records saved.');
+      do {
+        syncQueued = false;
+        const snapshot = JSON.parse(JSON.stringify(data));
+        const { error } = await client.from('studio_data').upsert({
+          user_id: user.id,
+          app_data: snapshot,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' });
+        if (error) throw error;
+        // If another edit happened while this write was in flight, send the newest state too.
+        if (JSON.stringify(data) !== JSON.stringify(snapshot)) syncQueued = true;
+      } while (syncQueued && user);
+      status('✓ Cloud sync successful. Latest records saved.');
     } catch (e) {
       status('Sync error: ' + e.message);
     } finally {
@@ -499,28 +525,23 @@ renderShootDayPricing();updateRangeHint();render();setTimeout(showUpcomingAlert,
     el('cloudLogin').style.display = 'none';
     el('cloudSignup').style.display = 'none';
     el('cloudLogout').style.display = '';
-    status('Loading cloud records...');
     try {
-      const { data: row, error } = await client
-        .from('studio_data')
-        .select('app_data')
-        .eq('user_id', user.id)
-        .maybeSingle();
-      if (error) throw error;
-
-      const remote = row?.app_data || {};
-data.deletedBookings = [...new Set([...(remote.deletedBookings || []), ...(data.deletedBookings || [])].map(String))];
-data.deletedTravel = [...new Set([...(remote.deletedTravel || []), ...(data.deletedTravel || [])].map(String))];
-data.bookings = mergeRecords(remote.bookings, data.bookings, data.deletedBookings);
-data.travel = mergeRecords(remote.travel, data.travel, data.deletedTravel);
-      localStorage.setItem(KEY, JSON.stringify(data));
-      render();
-      renderHistory();
+      await loadCloud();
       await syncCloud();
     } catch (e) {
       status('Cloud loading error: ' + e.message);
     }
   }
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible' && user && !syncing) {
+      try {
+        await loadCloud();
+        status('✓ Latest cloud records loaded.');
+      } catch (e) {
+        status('Cloud refresh error: ' + e.message);
+      }
+    }
+  });
 
   const originalSave = save;
   save = function () {
